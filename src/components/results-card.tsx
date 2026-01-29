@@ -136,7 +136,7 @@ export function ResultsCard({
           </div>
           <div>
             <p className="text-muted-foreground">Fused Score</p>
-            <p className="font-medium">{(fusedScore * 100).toFixed(1)}%</p>
+            <p className="font-medium">{fusedScore.toFixed(2)}</p>
           </div>
           <div>
             <p className="text-muted-foreground">Time</p>

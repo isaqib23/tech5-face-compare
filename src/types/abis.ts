@@ -108,19 +108,32 @@ export interface VerificationResponse {
   error: string | null;
   /** Error code if any (can be number or null) */
   errorCode: number | string | null;
-  /** Face threshold used */
+  /** Face threshold used for match determination */
   faceThreshold: number;
-  /** Finger threshold used */
+  /** Finger threshold used for match determination */
   fingerThreshold: number;
-  /** Iris threshold used */
+  /** Iris threshold used for match determination */
   irisThreshold: number;
-  /** Face matching score (0.0 - 1.0) */
+  /**
+   * Face matching score (LLR - Log-Likelihood Ratio).
+   * NOT a 0-1 normalized value. Higher values indicate stronger match.
+   * Match is determined by: faceScore >= faceThreshold
+   */
   faceScore: number;
-  /** Finger matching score */
+  /**
+   * Finger matching score (LLR).
+   * Match is determined by: fingerScore >= fingerThreshold
+   */
   fingerScore?: number;
-  /** Iris matching score */
+  /**
+   * Iris matching score (LLR).
+   * Match is determined by: irisScore >= irisThreshold
+   */
   irisScore?: number;
-  /** Combined/fused score */
+  /**
+   * Combined/fused score across all biometric modalities (LLR).
+   * Used when multiple biometrics are compared together.
+   */
   fusedScore: number;
   /** Probe finger data (null for face-only) */
   probeFingers?: unknown;

@@ -3,22 +3,50 @@
 import { cn } from "@/lib/utils";
 
 interface ScoreGaugeProps {
+  /** The raw LLR (log-likelihood ratio) score from ABIS API */
   score: number;
+  /** The threshold value for match determination */
   threshold: number;
   size?: "sm" | "md" | "lg";
-  showPercentage?: boolean;
+  /** Whether to show the score value in the center */
+  showScore?: boolean;
   className?: string;
+}
+
+/**
+ * Calculate a visual confidence percentage based on how far the score is from threshold.
+ * This is for visualization purposes only - the actual match is determined by score >= threshold.
+ *
+ * For LLR scores:
+ * - score = threshold → 50% (borderline)
+ * - score >> threshold → approaches 100% (strong match)
+ * - score << threshold → approaches 0% (strong non-match)
+ */
+function calculateConfidenceVisual(score: number, threshold: number): number {
+  // For face matching, typical LLR scores can range widely
+  // We use a sigmoid-like mapping centered at the threshold
+  const diff = score - threshold;
+
+  // Scale factor determines how quickly we approach 0% or 100%
+  // Adjust based on typical score ranges (LLR scores typically range from -20 to +20)
+  const scaleFactor = 0.3;
+
+  // Sigmoid function: maps (-∞, +∞) to (0, 1)
+  const sigmoid = 1 / (1 + Math.exp(-diff * scaleFactor));
+
+  // Convert to percentage and clamp
+  return Math.max(0, Math.min(100, Math.round(sigmoid * 100)));
 }
 
 export function ScoreGauge({
   score,
   threshold,
   size = "md",
-  showPercentage = true,
+  showScore = true,
   className,
 }: ScoreGaugeProps) {
-  const percentage = Math.round(score * 100);
   const isMatch = score >= threshold;
+  const confidenceVisual = calculateConfidenceVisual(score, threshold);
 
   const sizeClasses = {
     sm: "h-24 w-24",
@@ -27,15 +55,15 @@ export function ScoreGauge({
   };
 
   const textSizeClasses = {
-    sm: "text-xl",
-    md: "text-2xl",
-    lg: "text-3xl",
+    sm: "text-lg",
+    md: "text-xl",
+    lg: "text-2xl",
   };
 
   // Calculate the stroke-dasharray for the progress circle
   const radius = 45;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+  const strokeDashoffset = circumference - (confidenceVisual / 100) * circumference;
 
   return (
     <div className={cn("relative", sizeClasses[size], className)}>
@@ -73,7 +101,7 @@ export function ScoreGauge({
 
       {/* Center content */}
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        {showPercentage && (
+        {showScore && (
           <span
             className={cn(
               "font-bold",
@@ -81,7 +109,7 @@ export function ScoreGauge({
               isMatch ? "text-success" : "text-destructive"
             )}
           >
-            {percentage}%
+            {score.toFixed(2)}
           </span>
         )}
         <span className="text-xs text-muted-foreground mt-1">
