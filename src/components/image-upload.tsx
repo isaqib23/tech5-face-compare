@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect } from "react";
-import { Upload, X, ImageIcon } from "lucide-react";
+import { Upload, X, ImageIcon, Camera, AlertCircle, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useImageUpload } from "@/hooks/use-image-upload";
+import { useCamera } from "@/hooks/use-camera";
 
 interface ImageUploadProps {
   label: string;
@@ -15,9 +16,25 @@ interface ImageUploadProps {
 export function ImageUpload({ label, onImageChange, className }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
-  const { image, isLoading, error, handleDrop, handleChange, clear } =
+  const { image, isLoading, error, handleDrop, handleChange, clear, setImage } =
     useImageUpload();
+
+  const {
+    isSupported: isCameraSupported,
+    isActive: isCameraActive,
+    isLoading: isCameraLoading,
+    capturedImage,
+    error: cameraError,
+    state: cameraState,
+    videoRef,
+    startCamera,
+    stopCamera,
+    capture,
+    retake,
+    acceptPhoto,
+  } = useCamera();
 
   // Notify parent of changes
   const handleFileChange = useCallback(
@@ -59,6 +76,49 @@ export function ImageUpload({ label, onImageChange, className }: ImageUploadProp
     },
     [handleDrop]
   );
+
+  // Camera handlers
+  const handleOpenCamera = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setIsCameraOpen(true);
+      await startCamera();
+    },
+    [startCamera]
+  );
+
+  const handleCloseCamera = useCallback(() => {
+    stopCamera();
+    setIsCameraOpen(false);
+  }, [stopCamera]);
+
+  const handleUsePhoto = useCallback(() => {
+    const photo = acceptPhoto();
+    if (photo) {
+      setImage(photo);
+    }
+    setIsCameraOpen(false);
+  }, [acceptPhoto, setImage]);
+
+  // Handle escape key to close camera modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isCameraOpen) {
+        handleCloseCamera();
+      }
+    };
+
+    if (isCameraOpen) {
+      document.addEventListener("keydown", handleKeyDown);
+      // Prevent body scroll when modal is open
+      document.body.style.overflow = "hidden";
+    }
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = "";
+    };
+  }, [isCameraOpen, handleCloseCamera]);
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -119,6 +179,21 @@ export function ImageUpload({ label, onImageChange, className }: ImageUploadProp
                 JPEG, PNG up to 10MB
               </p>
             </div>
+
+            {/* Camera button - only show when supported */}
+            {isCameraSupported && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={handleOpenCamera}
+                data-testid="camera-button"
+              >
+                <Camera className="h-4 w-4 mr-2" />
+                Use Camera
+              </Button>
+            )}
           </div>
         )}
 
@@ -133,6 +208,102 @@ export function ImageUpload({ label, onImageChange, className }: ImageUploadProp
 
       {error && (
         <p className="text-sm text-destructive">{error}</p>
+      )}
+
+      {/* Camera Modal */}
+      {isCameraOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Camera capture"
+        >
+          {/* ARIA live region for status updates */}
+          <div role="status" aria-live="polite" className="sr-only">
+            {isCameraLoading && "Starting camera..."}
+            {isCameraActive && !capturedImage && "Camera ready. Press space or enter to capture."}
+            {capturedImage && "Photo captured. Use Tab to navigate between Retake and Use Photo buttons."}
+            {cameraError && cameraError}
+          </div>
+
+          {/* Header with close button */}
+          <div className="flex items-center justify-between p-4">
+            <span className="text-white font-medium">Take Photo</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-white hover:bg-white/20"
+              onClick={handleCloseCamera}
+              aria-label="Close camera"
+            >
+              <X className="h-6 w-6" />
+            </Button>
+          </div>
+
+          {/* Main content area */}
+          <div className="flex-1 flex items-center justify-center overflow-hidden">
+            {cameraState === "loading" ? (
+              <div className="flex flex-col items-center gap-4">
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-white border-t-transparent" />
+                <p className="text-white">Starting camera...</p>
+              </div>
+            ) : cameraState === "error" ? (
+              <div className="flex flex-col items-center justify-center p-6 text-center max-w-md">
+                <div className="rounded-full bg-destructive/20 p-4 mb-4">
+                  <AlertCircle className="h-8 w-8 text-destructive" />
+                </div>
+                <p className="text-white mb-4">{cameraError}</p>
+                <Button variant="outline" onClick={handleCloseCamera}>
+                  Close
+                </Button>
+              </div>
+            ) : capturedImage ? (
+              <img
+                src={capturedImage}
+                alt="Captured photo"
+                className="max-h-full max-w-full object-contain"
+                data-testid="captured-image"
+              />
+            ) : (
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="max-h-full max-w-full object-contain scale-x-[-1]"
+              />
+            )}
+          </div>
+
+          {/* Controls */}
+          <div className="p-6 flex justify-center gap-4">
+            {cameraState === "captured" ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={retake}
+                  className="min-w-[100px]"
+                >
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Retake
+                </Button>
+                <Button
+                  onClick={handleUsePhoto}
+                  className="min-w-[100px]"
+                >
+                  Use Photo
+                </Button>
+              </>
+            ) : cameraState === "active" ? (
+              <button
+                onClick={capture}
+                className="h-16 w-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/30 transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-black"
+                aria-label="Capture photo"
+                data-testid="capture-button"
+              />
+            ) : null}
+          </div>
+        </div>
       )}
     </div>
   );

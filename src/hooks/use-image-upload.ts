@@ -8,7 +8,7 @@ interface UseImageUploadOptions {
   acceptedTypes?: string[];
 }
 
-interface UseImageUploadReturn {
+export interface UseImageUploadReturn {
   image: string | null;
   thumbnail: string | null;
   isLoading: boolean;
@@ -17,6 +17,7 @@ interface UseImageUploadReturn {
   handleDrop: (e: React.DragEvent) => void;
   handleChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   clear: () => void;
+  setImage: (image: string | null) => void;
 }
 
 /**
@@ -154,5 +155,6 @@ export function useImageUpload(
     handleDrop,
     handleChange,
     clear,
+    setImage,
   };
 }
